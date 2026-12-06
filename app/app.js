@@ -1,13 +1,14 @@
-/* Keuangan Keluarga v2.0.0
+/* Keuangan Keluarga v2.0.1
    Data hanya di HP ini (localStorage). Tanpa akun, tanpa iklan, tanpa sambung bank.
    Kata yang dipakai: Uang Masuk, Uang Keluar, Sisa Uang, Belanja, Tagihan, Tabungan.
    v2: kunci PIN (lokal), sinkron HP pasangan lewat kode QR (langsung antar HP,
-   tanpa server, tanpa akun), jalan pintas Catat dari layar utama. */
+   tanpa server, tanpa akun), jalan pintas Catat dari layar utama.
+   v2.0.1: perbaiki C2 — ringkasan Masuk/Keluar tidak lagi meluber di angka besar. */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.0.0';
+const VERSI = '2.0.1';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
