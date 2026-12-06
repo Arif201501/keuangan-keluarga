@@ -156,5 +156,21 @@ sama('shortcut keluar', manifest.shortcuts[0].url, './index.html?catat=keluar');
 sama('shortcut masuk', manifest.shortcuts[1].url, './index.html?catat=masuk');
 benar('manifest start_url ada', typeof manifest.start_url === 'string');
 
+/* --- Manifest: ikon install Android + service worker (v2.0.2) --- */
+function adaIkon(ukuran, tujuan) {
+  return manifest.icons.some(function (i) { return i.sizes === ukuran && i.purpose === tujuan && typeof i.src === 'string' && i.src.indexOf('.png') !== -1; });
+}
+benar('manifest punya ikon 192 any', adaIkon('192x192', 'any'));
+benar('manifest punya ikon 512 any', adaIkon('512x512', 'any'));
+benar('manifest punya ikon 512 maskable', adaIkon('512x512', 'maskable'));
+['icon-192.png', 'icon-512.png', 'icon-512-maskable.png'].forEach(function (nama) {
+  benar('file ikon ada: ' + nama, fs.existsSync(path.join(__dirname, '..', 'app', nama)));
+});
+benar('manifest display standalone', manifest.display === 'standalone');
+const sw = fs.readFileSync(path.join(__dirname, '..', 'app', 'sw.js'), 'utf8');
+benar('sw.js cache sebut versi', sw.indexOf('kk-v2.0.2') !== -1);
+benar('sw.js cache index + app.js', sw.indexOf('./index.html') !== -1 && sw.indexOf('./app.js') !== -1);
+benar('app.js daftar sw.js', fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8').indexOf("register('./sw.js')") !== -1);
+
 console.log('\nTes sinkron: ' + lolos + ' lolos, ' + gagal + ' gagal.');
 process.exit(gagal === 0 ? 0 : 1);
