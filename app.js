@@ -194,7 +194,8 @@ function parseCepat(teks) {
   let angka = parseFloat(cocok[1].replace(',', '.'));
   const satuan = cocok[2] || '';
   if (satuan === 'rb' || satuan === 'ribu' || satuan === 'k') angka *= 1000;
-  if (satuan === 'jt' || satuan === 'juta') angka *= 1000000;
+  else if (satuan === 'jt' || satuan === 'juta') angka *= 1000000;
+  else angka *= 1000; /* tanpa satuan = ribuan, sesuai dokumentasi ("25 makan" -> 25000) */
   const jumlah = Math.trunc(angka);
   if (jumlah <= 0) return null;
   let kategori = null;
