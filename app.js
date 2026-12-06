@@ -1,14 +1,15 @@
-/* Keuangan Keluarga v2.0.1
+/* Keuangan Keluarga v2.0.2
    Data hanya di HP ini (localStorage). Tanpa akun, tanpa iklan, tanpa sambung bank.
    Kata yang dipakai: Uang Masuk, Uang Keluar, Sisa Uang, Belanja, Tagihan, Tabungan.
    v2: kunci PIN (lokal), sinkron HP pasangan lewat kode QR (langsung antar HP,
    tanpa server, tanpa akun), jalan pintas Catat dari layar utama.
-   v2.0.1: perbaiki C2 — ringkasan Masuk/Keluar tidak lagi meluber di angka besar. */
+   v2.0.1: perbaiki C2 — ringkasan Masuk/Keluar tidak lagi meluber di angka besar.
+   v2.0.2: bisa diinstal di HP Android — ikon PNG 192/512 + service worker. */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.0.1';
+const VERSI = '2.0.2';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
@@ -1556,6 +1557,14 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     bukaKunci('buka', paramCatat);
   } else if (paramCatat) {
     bukaCatat(null, paramCatat);
+  }
+
+  /* Service worker: simpan file aplikasi untuk offline + syarat install di HP.
+     Gagal daftar (mis. dibuka dari file lokal) tidak mengganggu aplikasi. */
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      navigator.serviceWorker.register('./sw.js').catch(function () { /* abaikan */ });
+    } catch (e) { /* abaikan */ }
   }
 }
 
