@@ -165,13 +165,13 @@ function klikKeypad(doc, angka) {
   tombolBayar.click();
   sama('tagihan sudah dibayar', document.querySelector('#daftarTagihan .tombol-bayar').textContent, 'Sudah dibayar ✓');
 
-  /* --- Tema gelap --- */
+  /* --- Tema: tombol membalik tema yang terlihat di ketukan pertama --- */
   const temaAwal = document.documentElement.getAttribute('data-tema');
   document.getElementById('btnTema').click();
+  benar('tema berubah di ketukan pertama', document.documentElement.getAttribute('data-tema') !== temaAwal);
+  sama('tema gelap setelah 1 klik', document.documentElement.getAttribute('data-tema'), 'gelap');
   document.getElementById('btnTema').click();
-  sama('tema gelap setelah 2 klik', document.documentElement.getAttribute('data-tema'), 'gelap');
-  document.getElementById('btnTema').click();
-  sama('tema kembali terang (auto)', document.documentElement.getAttribute('data-tema'), temaAwal);
+  sama('tema kembali seperti awal', document.documentElement.getAttribute('data-tema'), temaAwal);
 
   /* --- Data tersimpan cocok dengan layar --- */
   const tersimpan = JSON.parse(window.localStorage.getItem('kk-data-v1'));
