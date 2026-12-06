@@ -30,6 +30,22 @@ Buka langsung: https://arif201501.github.io/keuangan-keluarga/
 - Tema terang / gelap (gratis, bisa ikuti HP). Offline-first.
 - Bahasa Indonesia penuh. Hanya kata: Uang Masuk, Uang Keluar, Sisa Uang.
 
+## Baru di v2.1.0
+
+- **Bisa diinstal seperti aplikasi sungguhan** — manifest lengkap (id,
+  scope, orientasi portrait) + tangkapan layar beranda dan Catat, jadi
+  Chrome di HP menampilkan tombol install ("Tambah ke layar utama").
+- **Toast panjang tidak lagi terpotong** — pesan seperti hasil sinkron
+  kini membungkus rapi di dalam layar.
+- **Mode gelap lebih kontras** — tombol utama dan tombol + kini hijau
+  tua di kedua tema (putih di atasnya kontras 5,3:1), warna bilah atas
+  mengikuti tema.
+- **Kartu tagihan dan riwayat rapi** — nama tagihan panjang tidak lagi
+  terjepit satu kata per baris; "Desember 2026" tidak lagi patah dua
+  baris; label pengaturan tidak membungkus; teks kosong beranda memberi
+  petunjuk ("Ketuk + untuk mencatat"); "Uang Keluar Rp0" kini bertanda
+  minus, bukan plus.
+
 ## Baru di v2.0.0
 
 - **Sinkron HP pasangan** — dua HP bisa berbagi data yang sama tanpa server,
@@ -67,15 +83,17 @@ di folder aplikasi supaya tetap jalan tanpa internet.
 
 GitHub Pages, branch `gh-pages` (pola yang sama seperti repo aplikasi web statis sebelumnya):
 isi branch adalah folder `app/` — `index.html`, `styles.css`, `app.js`,
-`qrcode.js`, `jsqr.js`, `favicon.svg`, `manifest.webmanifest`.
+`qrcode.js`, `jsqr.js`, `favicon.svg`, `manifest.webmanifest`, ikon PNG,
+`sw.js`, dan folder `screenshots/` (tangkapan layar untuk prompt install).
 
 ## Tes
 
 ```sh
-node tests/test-logika.js   # 75 tes: hitung, format, ketik cepat, status dompet
-node tests/test-sinkron.js  # 64 tes: PIN, paket sinkron, bingkai QR, gabung data, manifest
-node tests/test-dom.js      # 61 tes: klik end-to-end di jsdom (v1 + tema baru)
-node tests/test-dom-v2.js   # 38 tes: PIN, tema, batas, toast, sinkron, jalan pintas
+node tests/test-logika.js    # 77 tes: hitung, format, ketik cepat, status dompet
+node tests/test-sinkron.js   # 96 tes: PIN, paket sinkron, bingkai QR, gabung data, manifest
+node tests/test-dom.js       # 61 tes: klik end-to-end di jsdom (v1 + tema baru)
+node tests/test-dom-v2.js    # 38 tes: PIN, tema, batas, toast, sinkron, jalan pintas
+node tests/test-tampilan.js  # 55 tes: polish v2.1.0 (toast, kontras gelap, tagihan, bahasa)
 ```
 
 Semua tes harus lolos (0 gagal) sebelum deploy.

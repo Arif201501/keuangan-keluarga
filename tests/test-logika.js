@@ -28,6 +28,8 @@ sama('formatRp 125000000', A.formatRp(125000000), 'Rp125.000.000');
 sama('formatRp negatif', A.formatRp(-50000), '−Rp50.000');
 sama('formatTanda masuk', A.formatTanda(250000), '+Rp250.000');
 sama('formatTanda keluar', A.formatTanda(-250000), '−Rp250.000');
+sama('formatTanda nol biasa bertanda plus', A.formatTanda(0), '+Rp0');
+sama('formatTanda -0 (uang keluar 0) bertanda minus', A.formatTanda(-0), '−Rp0');
 sama('parseJumlah', A.parseJumlah('1.250.000'), 1250000);
 sama('parseJumlah kosong', A.parseJumlah(''), 0);
 sama('parseJumlah 12 digit', A.parseJumlah('1234567890123'), 123456789012);

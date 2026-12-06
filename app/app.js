@@ -4,12 +4,16 @@
    v2: kunci PIN (lokal), sinkron HP pasangan lewat kode QR (langsung antar HP,
    tanpa server, tanpa akun), jalan pintas Catat dari layar utama.
    v2.0.1: perbaiki C2 — ringkasan Masuk/Keluar tidak lagi meluber di angka besar.
-   v2.0.2: bisa diinstal di HP Android — ikon PNG 192/512 + service worker. */
+   v2.0.2: bisa diinstal di HP Android — ikon PNG 192/512 + service worker.
+   v2.1.0: syarat install lengkap (id/scope/orientasi + tangkapan layar di
+   manifest); toast panjang tidak lagi terpotong; tombol utama tetap kontras di
+   mode gelap; kartu tagihan dan riwayat bulanan rapi; "Uang Keluar Rp0" tidak
+   lagi bertanda +; warna bilah atas mengikuti tema. */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.0.2';
+const VERSI = '2.1.0';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
@@ -55,9 +59,13 @@ function formatRp(n) {
 }
 
 function formatTanda(n) {
-  const nilai = Math.trunc(Number(n) || 0);
+  let nilai = Number(n);
+  if (isNaN(nilai)) nilai = 0;
+  nilai = Math.trunc(nilai);
   const angka = Math.abs(nilai).toLocaleString('id-ID');
-  return (nilai >= 0 ? '+' : '−') + 'Rp' + angka;
+  /* -0 (uang keluar 0) tetap bertanda minus, 0 biasa bertanda plus. */
+  const negatif = nilai < 0 || Object.is(nilai, -0);
+  return (negatif ? '−' : '+') + 'Rp' + angka;
 }
 
 function parseJumlah(teks) {
@@ -600,6 +608,8 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     else if (pilihan === 'terang') gelap = false;
     else if (window.matchMedia) gelap = window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.setAttribute('data-tema', gelap ? 'gelap' : 'terang');
+    const metaTema = document.getElementById('metaTema');
+    if (metaTema) metaTema.setAttribute('content', gelap ? '#101112' : '#0e7a5f');
     const tombol = $('btnTema');
     if (tombol) tombol.textContent = gelap ? '☀️' : '🌙';
     const pilih = $('pilihTema');
@@ -859,8 +869,8 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
       kartu.innerHTML =
         '<div class="kartu-laporan-baris"><p class="kartu-laporan-nama">' + escapeHtml(dompet.ikon + ' ' + dompet.nama) + '</p>' +
         '<span class="kartu-laporan-angka">' + escapeHtml(formatRp(saldo)) + '</span></div>' +
-        '<p class="kartu-laporan-sub">Saldo dompet • ' + escapeHtml(batasLabel) + ' ' + escapeHtml(formatRp(dompet.batas)) +
-        ' • Bulan ini: masuk ' + escapeHtml(formatRp(pakai.masuk)) + ', keluar ' + escapeHtml(formatRp(pakai.keluar)) + '</p>' +
+        '<p class="kartu-laporan-sub">' + escapeHtml(batasLabel) + ' ' + escapeHtml(formatRp(dompet.batas)) +
+        '<br>Bulan ini: masuk ' + escapeHtml(formatRp(pakai.masuk)) + ', keluar ' + escapeHtml(formatRp(pakai.keluar)) + '</p>' +
         '<div class="batas-editor">' +
           '<input type="text" inputmode="numeric" value="' + escapeHtml(formatRp(dompet.batas)) + '" aria-label="' + escapeHtml(batasLabel + ' ' + dompet.nama) + '" />' +
           '<button class="tombol-sekunder" type="button">Ubah ' + escapeHtml(dompet.jenis === 'tabung' ? 'Target' : 'Batas') + '</button>' +
@@ -931,8 +941,10 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
           '<div class="teks"><p class="nama">' + escapeHtml(tagihan.nama) + '</p>' +
           '<p class="sub">Jatuh tempo tgl ' + escapeHtml(String(tagihan.tanggal)) + ' tiap bulan</p></div>' +
           '<span class="jumlah">' + escapeHtml(formatRp(tagihan.jumlah)) + '</span>' +
+          '<div class="baris-tagihan-aksi">' +
           '<button class="tombol-bayar' + (dibayar ? ' dibayar' : '') + '" type="button">' + (dibayar ? 'Sudah dibayar ✓' : 'Belum dibayar') + '</button>' +
           '<button class="tombol-hapus-kecil" type="button" aria-label="Hapus tagihan ' + escapeHtml(tagihan.nama) + '">✕</button>' +
+          '</div>' +
         '</div>';
       const tombolBayar = kartu.querySelector('.tombol-bayar');
       tombolBayar.addEventListener('click', function () {

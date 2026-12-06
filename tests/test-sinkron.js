@@ -168,9 +168,35 @@ benar('manifest punya ikon 512 maskable', adaIkon('512x512', 'maskable'));
 });
 benar('manifest display standalone', manifest.display === 'standalone');
 const sw = fs.readFileSync(path.join(__dirname, '..', 'app', 'sw.js'), 'utf8');
-benar('sw.js cache sebut versi', sw.indexOf('kk-v2.0.2') !== -1);
+benar('sw.js cache sebut versi', sw.indexOf('kk-v2.1.0') !== -1);
 benar('sw.js cache index + app.js', sw.indexOf('./index.html') !== -1 && sw.indexOf('./app.js') !== -1);
 benar('app.js daftar sw.js', fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8').indexOf("register('./sw.js')") !== -1);
+
+/* --- Manifest: bisa diinstal seperti JualanKu (v2.1.0) --- */
+benar('manifest punya id', manifest.id === './');
+benar('manifest punya scope', manifest.scope === './');
+benar('manifest orientasi portrait', manifest.orientation === 'portrait');
+benar('manifest theme_color hijau merek', manifest.theme_color === '#0e7a5f');
+benar('manifest punya screenshots', Array.isArray(manifest.screenshots) && manifest.screenshots.length >= 2);
+benar('manifest screenshot narrow ada', manifest.screenshots.some(function (s) { return s.form_factor === 'narrow'; }));
+benar('manifest screenshot wide ada', manifest.screenshots.some(function (s) { return s.form_factor === 'wide'; }));
+function ukuranPng(namaFile) {
+  /* Baca lebar x tinggi dari IHDR PNG (byte 16-23, big-endian). */
+  const b = fs.readFileSync(path.join(__dirname, '..', 'app', namaFile));
+  if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+  return { lebar: b.readUInt32BE(16), tinggi: b.readUInt32BE(20) };
+}
+manifest.screenshots.forEach(function (s) {
+  const file = s.src.replace(/^\.\//, '');
+  benar('file screenshot ada: ' + file, fs.existsSync(path.join(__dirname, '..', 'app', file)));
+  const ukuran = ukuranPng(file);
+  benar('screenshot PNG valid: ' + file, ukuran !== null);
+  if (ukuran) {
+    sama('ukuran screenshot cocok manifest: ' + file, ukuran.lebar + 'x' + ukuran.tinggi, s.sizes);
+  }
+  benar('screenshot ada label Indonesia: ' + file, typeof s.label === 'string' && s.label.length > 0);
+  benar('screenshot termuat di cache sw.js: ' + file, sw.indexOf('./' + file) !== -1);
+});
 
 console.log('\nTes sinkron: ' + lolos + ' lolos, ' + gagal + ' gagal.');
 process.exit(gagal === 0 ? 0 : 1);
