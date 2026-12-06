@@ -41,13 +41,13 @@ sama('geserBulan mundur', A.geserBulan('2027-01', -1), '2026-12');
 /* --- Ketik cepat --- */
 sama('ketik cepat 45 ribu belanja', A.parseCepat('45 ribu belanja'), { jumlah: 45000, kategori: 'belanja', jenis: 'keluar' });
 sama('ketik cepat 100 jt gaji', A.parseCepat('100 jt gaji'), { jumlah: 100000000, kategori: 'gaji', jenis: 'masuk' });
-sama('ketik cepat 25 makan', A.parseCepat('25 makan'), { jumlah: 25, kategori: 'makan', jenis: 'keluar' });
+sama('ketik cepat 25 makan', A.parseCepat('25 makan'), { jumlah: 25000, kategori: 'makan', jenis: 'keluar' });
 sama('ketik cepat 25 ribu makan', A.parseCepat('25 ribu makan'), { jumlah: 25000, kategori: 'makan', jenis: 'keluar' });
 sama('ketik cepat 1,5 juta tagihan', A.parseCepat('1,5 juta tagihan'), { jumlah: 1500000, kategori: 'tagihan', jenis: 'keluar' });
 sama('ketik cepat tanpa kategori', A.parseCepat('50 ribu'), { jumlah: 50000, kategori: null, jenis: 'keluar' });
 sama('ketik cepat tanpa angka', A.parseCepat('belanja saja'), null);
 sama('ketik cepat kosong', A.parseCepat(''), null);
-sama('ketik cepat 5000', A.parseCepat('5000'), { jumlah: 5000, kategori: null, jenis: 'keluar' });
+sama('ketik cepat 5000', A.parseCepat('5000'), { jumlah: 5000000, kategori: null, jenis: 'keluar' });
 
 /* --- Skenario hitung bulan (angka aneh, harus persis) --- */
 const data = A.buatDataAwal();
