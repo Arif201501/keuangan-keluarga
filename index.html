@@ -159,12 +159,62 @@
         <button id="btnEksporCsv" class="tombol-sekunder" type="button">Ekspor CSV</button>
       </div>
       <div class="pengaturan-baris">
+        <span>Kunci PIN</span>
+        <div class="pengaturan-tombol">
+          <button id="btnPinUbah" class="tombol-sekunder" type="button">Buat PIN</button>
+          <button id="btnPinMati" class="tombol-sekunder" type="button" hidden>Matikan</button>
+        </div>
+      </div>
+      <div class="pengaturan-baris">
+        <span>Sinkron HP pasangan</span>
+        <button id="btnSinkron" class="tombol-sekunder" type="button">Sinkron</button>
+      </div>
+      <div class="pengaturan-baris">
         <span>Hapus semua data</span>
         <button id="btnHapusSemua" class="tombol-bahaya" type="button">Hapus</button>
       </div>
-      <p class="tentang">Keuangan Keluarga v1.0.0 — data hanya tersimpan di HP ini. Tanpa akun, tanpa iklan, tanpa sambung bank.</p>
+      <p class="tentang">Keuangan Keluarga v2.0.0 — data hanya tersimpan di HP ini. Tanpa akun, tanpa iklan, tanpa sambung bank.</p>
     </div>
     <input id="fileImpor" type="file" accept="application/json,.json" hidden />
+  </section>
+
+  <!-- ============ LAYAR 4: SINKRON HP PASANGAN ============ -->
+  <section id="layar-sinkron" class="layar" aria-label="Sinkron dengan HP pasangan">
+    <h2 class="judul-layar">Sinkron HP Pasangan</h2>
+    <p class="penjelasan">Data pindah langsung antar HP lewat kode QR — tanpa server, tanpa akun. PIN tidak ikut terkirim.</p>
+
+    <div class="aksi-sinkron">
+      <button id="btnTampilQr" class="tombol-utama" type="button">Tampilkan Kode QR</button>
+      <button id="btnPindai" class="tombol-sekunder" type="button">Pindai Kode HP Pasangan</button>
+    </div>
+
+    <div id="areaQr" hidden>
+      <p class="label-kecil">Arahkan HP pasangan ke kode di bawah ini.</p>
+      <div id="qrTampil" class="qr-kotak" aria-label="Kode QR sinkron"></div>
+      <p id="qrKemajuan" class="pesan-kecil pesan-info"></p>
+      <p id="qrPesan" class="pesan-kecil" hidden></p>
+      <div class="aksi-sinkron">
+        <button id="btnSalinTeks" class="tombol-sekunder" type="button">Salin Teks</button>
+        <button id="btnBerhentiQr" class="tombol-sekunder" type="button">Berhenti</button>
+      </div>
+    </div>
+
+    <div id="areaPindai" hidden>
+      <p class="label-kecil">Arahkan kamera ke kode QR di HP pasangan.</p>
+      <video id="videoPindai" class="video-pindai" playsinline muted></video>
+      <p id="pindaiKemajuan" class="pesan-kecil pesan-info">Menunggu kode…</p>
+      <p id="pindaiPesan" class="pesan-kecil" hidden></p>
+      <label for="tempelKode" class="label-kecil">Atau tempel teks dari HP pasangan</label>
+      <textarea id="tempelKode" class="kode-tempel" rows="3" placeholder="Tempel teks sinkron di sini"></textarea>
+      <div class="aksi-sinkron">
+        <button id="btnGabung" class="tombol-utama" type="button">Gabungkan</button>
+        <button id="btnBerhentiPindai" class="tombol-sekunder" type="button">Berhenti</button>
+      </div>
+    </div>
+
+    <div class="aksi-sinkron">
+      <button id="btnKembaliSinkron" class="tombol-sekunder" type="button">Kembali</button>
+    </div>
   </section>
 </main>
 
@@ -174,8 +224,23 @@
   <button id="navLaporan" class="nav-item" type="button" aria-label="Dompet dan laporan">📊<span>Laporan</span></button>
 </nav>
 
+<!-- ============ LAYAR KUNCI PIN ============ -->
+<div id="kunciLayar" class="kunci-layar" hidden>
+  <div class="kunci-dalam">
+    <h2 id="kunciJudul">Keuangan Keluarga</h2>
+    <p id="kunciPesan" class="label-kecil">Masukkan PIN untuk membuka.</p>
+    <div id="kunciTitik" class="kunci-titik" aria-hidden="true"></div>
+    <p id="kunciGalat" class="pesan-kecil" hidden></p>
+    <div id="kunciKeypad" class="kunci-keypad"></div>
+    <button id="kunciLupa" class="tautan-kecil" type="button">Lupa PIN</button>
+    <button id="kunciBatal" class="tombol-sekunder" type="button" hidden>Batal</button>
+  </div>
+</div>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="./qrcode.js"></script>
+<script src="./jsqr.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

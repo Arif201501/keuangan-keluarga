@@ -1,11 +1,13 @@
-/* Keuangan Keluarga v1.0.0
+/* Keuangan Keluarga v2.0.0
    Data hanya di HP ini (localStorage). Tanpa akun, tanpa iklan, tanpa sambung bank.
-   Kata yang dipakai: Uang Masuk, Uang Keluar, Sisa Uang, Belanja, Tagihan, Tabungan. */
+   Kata yang dipakai: Uang Masuk, Uang Keluar, Sisa Uang, Belanja, Tagihan, Tabungan.
+   v2: kunci PIN (lokal), sinkron HP pasangan lewat kode QR (langsung antar HP,
+   tanpa server, tanpa akun), jalan pintas Catat dari layar utama. */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '1.0.0';
+const VERSI = '2.0.0';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
@@ -36,10 +38,11 @@ function buatId() {
 function buatDataAwal() {
   return {
     versi: VERSI,
+    diperbarui: Date.now(),
     dompet: DOMPET_AWAL.map(function (d) { return { id: d.id, nama: d.nama, ikon: d.ikon, jenis: d.jenis, batas: d.batas }; }),
     transaksi: [],
     tagihan: [],
-    pengaturan: { tema: 'auto' },
+    pengaturan: { tema: 'auto', pin: { aktif: false, hash: '', panjang: 4 } },
   };
 }
 
@@ -219,6 +222,7 @@ function tambahTransaksi(data, tx) {
     ket: String(tx.ket || '').slice(0, 80),
     tanggal: tx.tanggal || tanggalHariIni(),
     dibuat: Date.now(),
+    diubah: Date.now(),
   };
   if (baru.jumlah <= 0) return { ok: false, alasan: 'Jumlah harus lebih dari 0.' };
   if (!cariKategori(baru.kategori)) baru.kategori = 'lainnya';
@@ -238,6 +242,7 @@ function ubahTransaksi(data, id, tx) {
   lama.dompet = cariDompet(data, tx.dompet) ? tx.dompet : 'belanja';
   lama.ket = String(tx.ket || '').slice(0, 80);
   lama.tanggal = tx.tanggal || lama.tanggal;
+  lama.diubah = Date.now();
   return { ok: true, transaksi: lama };
 }
 
@@ -280,6 +285,246 @@ function escapeHtml(teks) {
     .replace(/'/g, '&#39;');
 }
 
+/* ---------------- Hash kecil (checksum paket + kunci PIN) ----------------
+   cyrb53: cepat, deterministik, cukup untuk cek utuh paket dan kunci lokal.
+   Ini BUKAN enkripsi — PIN hanya kunci layar, data tetap di HP ini. */
+function hashTeks(teks) {
+  const s = String(teks || '');
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+
+/* ---------------- Kunci PIN (lokal saja) ---------------- */
+function pinAktif(pengaturan) {
+  return !!(pengaturan && pengaturan.pin && pengaturan.pin.aktif && pengaturan.pin.hash);
+}
+
+function pinCocok(pengaturan, pin) {
+  if (!pinAktif(pengaturan)) return false;
+  return pengaturan.pin.hash === hashTeks('kk-pin-v2:' + String(pin));
+}
+
+function setPin(pengaturan, pin) {
+  const p = String(pin || '');
+  if (!/^\d{4,6}$/.test(p)) return false;
+  pengaturan.pin = { aktif: true, hash: hashTeks('kk-pin-v2:' + p), panjang: p.length };
+  return true;
+}
+
+function hapusPin(pengaturan, pin) {
+  if (!pinCocok(pengaturan, pin)) return false;
+  pengaturan.pin = { aktif: false, hash: '', panjang: 4 };
+  return true;
+}
+
+/* ---------------- Sinkron HP pasangan (langsung antar HP, tanpa server) ----------------
+   Paket = checksum + base64url(JSON ringkas). Pengaturan (termasuk PIN dan tema)
+   TIDAK ikut terkirim — PIN tidak pernah keluar dari HP ini. */
+function keBase64(teks) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(teks, 'utf8').toString('base64');
+  return btoa(unescape(encodeURIComponent(teks)));
+}
+
+function dariBase64(b64) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(b64, 'base64').toString('utf8');
+  return decodeURIComponent(escape(atob(b64)));
+}
+
+function keBase64Url(teks) {
+  return keBase64(teks).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function dariBase64Url(b64u) {
+  let b = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (b.length % 4) b += '=';
+  return dariBase64(b);
+}
+
+/* Bentuk ringkas: transaksi/tagihan/dompet jadi larik (tanpa nama kunci),
+   supaya paket QR lebih pendek. */
+function padatkanData(data) {
+  return {
+    v: 2,
+    u: data.diperbarui || 0,
+    d: data.dompet.map(function (x) { return [x.id, x.nama, x.ikon, x.jenis, x.batas]; }),
+    t: data.transaksi.map(function (x) {
+      return [x.id, x.jenis, x.jumlah, x.kategori, x.dompet, x.ket || '', x.tanggal, x.dibuat, x.diubah || x.dibuat];
+    }),
+    g: data.tagihan.map(function (x) { return [x.id, x.nama, x.jumlah, x.tanggal, x.dibayar || {}]; }),
+  };
+}
+
+function longgarkanData(p) {
+  if (!p || p.v !== 2 || !Array.isArray(p.d) || !Array.isArray(p.t) || !Array.isArray(p.g)) return null;
+  const data = buatDataAwal();
+  data.diperbarui = typeof p.u === 'number' ? p.u : 0;
+  data.dompet = p.d.map(function (x) {
+    return { id: String(x[0]), nama: String(x[1]), ikon: String(x[2]), jenis: x[3] === 'tabung' ? 'tabung' : 'keluar', batas: Number(x[4]) || 0 };
+  });
+  data.transaksi = p.t.map(function (x) {
+    return {
+      id: String(x[0]), jenis: x[1] === 'masuk' ? 'masuk' : 'keluar',
+      jumlah: Number(x[2]) || 0, kategori: String(x[3]), dompet: String(x[4]),
+      ket: String(x[5] || ''), tanggal: String(x[6]),
+      dibuat: Number(x[7]) || 0, diubah: Number(x[8]) || Number(x[7]) || 0,
+    };
+  });
+  data.tagihan = p.g.map(function (x) {
+    return { id: String(x[0]), nama: String(x[1]), jumlah: Number(x[2]) || 0, tanggal: Number(x[3]) || 1, dibayar: x[4] || {} };
+  });
+  if (!validasiData(data)) return null;
+  return data;
+}
+
+function buatPaketSinkron(data) {
+  const isi = JSON.stringify(padatkanData(data));
+  return hashTeks(isi) + '.' + keBase64Url(isi);
+}
+
+function uraiPaketSinkron(paket) {
+  const teks = String(paket || '').trim();
+  const titik = teks.indexOf('.');
+  if (titik <= 0) return { ok: false, alasan: 'format paket salah' };
+  const jumlah = teks.slice(0, titik);
+  const b64 = teks.slice(titik + 1);
+  let isi = '';
+  try { isi = dariBase64Url(b64); } catch (e) { return { ok: false, alasan: 'kode tidak bisa dibaca' }; }
+  if (hashTeks(isi) !== jumlah) return { ok: false, alasan: 'kode rusak (checksum tidak cocok)' };
+  let p = null;
+  try { p = JSON.parse(isi); } catch (e) { return { ok: false, alasan: 'kode tidak bisa dibaca' }; }
+  const data = longgarkanData(p);
+  if (!data) return { ok: false, alasan: 'isi kode tidak valid' };
+  return { ok: true, data: data };
+}
+
+/* Potong paket jadi bingkai QR: "KK2|total|indeks|potongan". */
+function potongPaket(paket, ukuran) {
+  const n = ukuran || 1000;
+  const teks = String(paket || '');
+  const total = Math.max(1, Math.ceil(teks.length / n));
+  const bingkai = [];
+  for (let i = 0; i < total; i++) {
+    bingkai.push('KK2|' + total + '|' + i + '|' + teks.slice(i * n, (i + 1) * n));
+  }
+  return bingkai;
+}
+
+/* Gabung bingkai (boleh acak urutannya, boleh ada dobel). Kurang satu saja -> null. */
+function gabungFrame(daftar) {
+  const kumpul = {};
+  let total = 0;
+  for (const teks of daftar || []) {
+    if (typeof teks !== 'string' || teks.indexOf('KK2|') !== 0) continue;
+    const bagian = teks.split('|');
+    if (bagian.length < 4) continue;
+    const t = parseInt(bagian[1], 10);
+    const i = parseInt(bagian[2], 10);
+    if (!(t > 0) || isNaN(i) || i < 0 || i >= t) continue;
+    if (total !== 0 && total !== t) return null;
+    total = t;
+    if (kumpul[i] === undefined) kumpul[i] = bagian.slice(3).join('|');
+  }
+  if (total === 0) return null;
+  const kunci = Object.keys(kumpul);
+  if (kunci.length !== total) return null;
+  let hasil = '';
+  for (let i = 0; i < total; i++) hasil += kumpul[i];
+  return hasil;
+}
+
+/* Gabung data pasangan ke data lokal, tanpa dobel.
+   Transaksi sama id -> yang diubah paling akhir yang menang.
+   Tagihan sama id -> status dibayar digabung per bulan; nama/jumlah/tanggal ikut
+   sisi yang datanya lebih baru. Batas dompet ikut sisi yang datanya lebih baru.
+   Pengaturan lokal (tema, PIN) TIDAK berubah. */
+function gabungData(lokal, masuk) {
+  if (!validasiData(lokal) || !validasiData(masuk)) return null;
+  let baru = 0;
+  let baruTagihan = 0;
+  let diperbarui = 0;
+
+  const petaTx = {};
+  lokal.transaksi.forEach(function (t) { petaTx[t.id] = t; });
+  for (const t of masuk.transaksi) {
+    const lama = petaTx[t.id];
+    if (!lama) {
+      lokal.transaksi.push(JSON.parse(JSON.stringify(t)));
+      petaTx[t.id] = lokal.transaksi[lokal.transaksi.length - 1];
+      baru++;
+    } else {
+      const wLama = lama.diubah || lama.dibuat || 0;
+      const wBaru = t.diubah || t.dibuat || 0;
+      if (wBaru > wLama) {
+        const salin = JSON.parse(JSON.stringify(t));
+        Object.keys(lama).forEach(function (k) { delete lama[k]; });
+        Object.assign(lama, salin);
+        diperbarui++;
+      }
+    }
+  }
+
+  const petaTagihan = {};
+  lokal.tagihan.forEach(function (g) { petaTagihan[g.id] = g; });
+  for (const g of masuk.tagihan) {
+    const lama = petaTagihan[g.id];
+    if (!lama) {
+      lokal.tagihan.push(JSON.parse(JSON.stringify(g)));
+      petaTagihan[g.id] = lokal.tagihan[lokal.tagihan.length - 1];
+      baruTagihan++;
+    } else {
+      const gabungBayar = Object.assign({}, lama.dibayar || {}, g.dibayar || {});
+      let beda = JSON.stringify(gabungBayar) !== JSON.stringify(lama.dibayar || {});
+      lama.dibayar = gabungBayar;
+      if (lama.nama !== g.nama || lama.jumlah !== g.jumlah || lama.tanggal !== g.tanggal) {
+        if ((masuk.diperbarui || 0) > (lokal.diperbarui || 0)) {
+          lama.nama = g.nama;
+          lama.jumlah = g.jumlah;
+          lama.tanggal = g.tanggal;
+        }
+        beda = true;
+      }
+      if (beda) diperbarui++;
+    }
+  }
+
+  for (const d of masuk.dompet) {
+    const lama = cariDompet(lokal, d.id);
+    if (!lama) {
+      lokal.dompet.push(JSON.parse(JSON.stringify(d)));
+    } else if ((masuk.diperbarui || 0) > (lokal.diperbarui || 0)) {
+      lama.nama = d.nama;
+      lama.ikon = d.ikon;
+      lama.jenis = d.jenis;
+      lama.batas = d.batas;
+    }
+  }
+
+  lokal.diperbarui = Math.max(lokal.diperbarui || 0, masuk.diperbarui || 0, Date.now());
+  return { data: lokal, baru: baru, baruTagihan: baruTagihan, diperbarui: diperbarui };
+}
+
+/* Buat gambar QR (SVG) dari satu bingkai. Butuh library qrcode.js.
+   Mengembalikan null kalau library belum termuat. */
+function buatQr(teks) {
+  try {
+    if (typeof qrcode === 'undefined') return null;
+    const qr = qrcode(0, 'M');
+    qr.addData(teks);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 4, margin: 2 });
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ---------------- Lapisan tampilan (hanya jalan di browser) ---------------- */
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {
@@ -290,6 +535,21 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   let draf = null;
   let timerToast = null;
 
+  /* --- Kunci PIN --- */
+  let pinMode = 'buka'; /* buka | atur | aturUlang | ubahLama | matikan */
+  let pinMasuk = '';
+  let pinBaru = '';
+  let pinLanjut = null; /* 'keluar' | 'masuk' dari jalan pintas, dibuka setelah kunci terbuka */
+
+  /* --- Sinkron QR --- */
+  let sinkronBingkai = [];
+  let sinkronIndeks = 0;
+  let sinkronTimer = null;
+  let sinkronKamera = null;
+  let sinkronRaf = null;
+  let sinkronTerkumpul = {};
+  let sinkronTotal = 0;
+
   const $ = function (id) { return document.getElementById(id); };
 
   function muat() {
@@ -298,7 +558,12 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
       if (!mentah) return buatDataAwal();
       const obj = JSON.parse(mentah);
       if (!validasiData(obj)) return buatDataAwal();
-      if (!obj.pengaturan) obj.pengaturan = { tema: 'auto' };
+      if (!obj.pengaturan) obj.pengaturan = { tema: 'auto', pin: { aktif: false, hash: '', panjang: 4 } };
+      if (!obj.pengaturan.pin) obj.pengaturan.pin = { aktif: false, hash: '', panjang: 4 };
+      if (typeof obj.diperbarui !== 'number') obj.diperbarui = 0;
+      for (const t of obj.transaksi) {
+        if (typeof t.diubah !== 'number') t.diubah = t.dibuat || 0;
+      }
       return obj;
     } catch (e) {
       return buatDataAwal();
@@ -306,7 +571,10 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   }
 
   function simpan() {
-    try { window.localStorage.setItem(KUNCI, JSON.stringify(data)); } catch (e) { /* penyimpanan penuh: tetap jalan di layar */ }
+    try {
+      data.diperbarui = Date.now();
+      window.localStorage.setItem(KUNCI, JSON.stringify(data));
+    } catch (e) { /* penyimpanan penuh: tetap jalan di layar */ }
   }
 
   function tampilToast(pesan) {
@@ -314,7 +582,13 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     el.textContent = pesan;
     el.hidden = false;
     if (timerToast) clearTimeout(timerToast);
-    timerToast = setTimeout(function () { el.hidden = true; }, 2200);
+    timerToast = setTimeout(function () { el.hidden = true; }, 1500);
+  }
+
+  function sembunyikanToast() {
+    const el = $('toast');
+    el.hidden = true;
+    if (timerToast) { clearTimeout(timerToast); timerToast = null; }
   }
 
   function terapkanTema() {
@@ -330,14 +604,14 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     if (pilih) pilih.value = pilihan;
   }
 
+  /* Tombol tema membalik tema yang sedang terlihat — ketukan pertama
+     SELALU mengubah tampilan (tidak lagi berputar lewat "auto" dulu). */
   function gantiTema() {
-    const urutan = ['auto', 'terang', 'gelap'];
-    const kini = (data.pengaturan && data.pengaturan.tema) || 'auto';
-    const berikut = urutan[(urutan.indexOf(kini) + 1) % urutan.length];
-    data.pengaturan.tema = berikut;
+    const gelapSekarang = document.documentElement.getAttribute('data-tema') === 'gelap';
+    data.pengaturan.tema = gelapSekarang ? 'terang' : 'gelap';
     simpan();
     terapkanTema();
-    tampilToast(berikut === 'auto' ? 'Tema mengikuti HP' : berikut === 'gelap' ? 'Tema gelap' : 'Tema terang');
+    tampilToast(gelapSekarang ? 'Tema terang' : 'Tema gelap');
   }
 
   function tampilkanLayar(nama) {
@@ -447,7 +721,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     return li;
   }
 
-  function drafBaru(editId) {
+  function drafBaru(editId, jenisAwal) {
     if (editId) {
       const t = data.transaksi.find(function (x) { return x.id === editId; });
       if (t) {
@@ -457,14 +731,16 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         };
       }
     }
+    const jenis = jenisAwal === 'masuk' ? 'masuk' : 'keluar';
     return {
-      editId: null, jenis: 'keluar', kategori: 'belanja', dompet: dompetAktif,
+      editId: null, jenis: jenis,
+      kategori: jenis === 'masuk' ? 'gaji' : 'belanja', dompet: dompetAktif,
       jumlahStr: '', ket: '', tanggal: tanggalHariIni(),
     };
   }
 
-  function bukaCatat(editId) {
-    draf = drafBaru(editId);
+  function bukaCatat(editId, jenisAwal) {
+    draf = drafBaru(editId, jenisAwal);
     $('judulCatat').textContent = editId ? 'Ubah Transaksi' : 'Catat Transaksi';
     $('btnHapus').hidden = !editId;
     $('btnHapus').textContent = 'Hapus Transaksi';
@@ -560,6 +836,15 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     tampilkanLayar('beranda');
   }
 
+  function perbaruiTombolPin() {
+    const ubah = $('btnPinUbah');
+    const mati = $('btnPinMati');
+    if (!ubah || !mati) return;
+    const aktif = pinAktif(data.pengaturan);
+    ubah.textContent = aktif ? 'Ubah PIN' : 'Buat PIN';
+    mati.hidden = !aktif;
+  }
+
   function renderLaporan() {
     const wadah = $('daftarDompetLaporan');
     wadah.innerHTML = '';
@@ -575,11 +860,13 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         '<p class="kartu-laporan-sub">Saldo dompet • ' + escapeHtml(batasLabel) + ' ' + escapeHtml(formatRp(dompet.batas)) +
         ' • Bulan ini: masuk ' + escapeHtml(formatRp(pakai.masuk)) + ', keluar ' + escapeHtml(formatRp(pakai.keluar)) + '</p>' +
         '<div class="batas-editor">' +
-          '<input type="number" inputmode="numeric" min="0" step="1000" value="' + dompet.batas + '" aria-label="' + escapeHtml(batasLabel + ' ' + dompet.nama) + '" />' +
+          '<input type="text" inputmode="numeric" value="' + escapeHtml(formatRp(dompet.batas)) + '" aria-label="' + escapeHtml(batasLabel + ' ' + dompet.nama) + '" />' +
           '<button class="tombol-sekunder" type="button">Ubah ' + escapeHtml(dompet.jenis === 'tabung' ? 'Target' : 'Batas') + '</button>' +
         '</div>';
       const input = kartu.querySelector('input');
       const tombol = kartu.querySelector('button');
+      input.addEventListener('focus', function () { input.value = String(dompet.batas); });
+      input.addEventListener('blur', function () { input.value = formatRp(parseJumlah(input.value)); });
       tombol.addEventListener('click', function () {
         const nilai = parseJumlah(input.value);
         dompet.batas = nilai;
@@ -625,6 +912,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     }
 
     renderTagihan();
+    perbaruiTombolPin();
   }
 
   function renderTagihan() {
@@ -665,6 +953,369 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
       });
       wadah.appendChild(kartu);
     }
+  }
+
+  /* ---------------- Kunci PIN (layar) ---------------- */
+
+  function pinJudul() {
+    const judul = $('kunciJudul');
+    const pesan = $('kunciPesan');
+    const lupa = $('kunciLupa');
+    const batal = $('kunciBatal');
+    if (pinMode === 'buka') {
+      judul.textContent = 'Keuangan Keluarga';
+      pesan.textContent = 'Masukkan PIN untuk membuka.';
+      lupa.hidden = false;
+      batal.hidden = true;
+    } else if (pinMode === 'atur') {
+      judul.textContent = 'Buat PIN';
+      pesan.textContent = 'Masukkan 4 sampai 6 angka, lalu ketuk ✓.';
+      lupa.hidden = true;
+      batal.hidden = false;
+    } else if (pinMode === 'aturUlang') {
+      judul.textContent = 'Ulangi PIN';
+      pesan.textContent = 'Masukkan PIN yang sama sekali lagi.';
+      lupa.hidden = true;
+      batal.hidden = false;
+    } else if (pinMode === 'ubahLama') {
+      judul.textContent = 'Ubah PIN';
+      pesan.textContent = 'Masukkan PIN lama dulu.';
+      lupa.hidden = true;
+      batal.hidden = false;
+    } else if (pinMode === 'matikan') {
+      judul.textContent = 'Matikan PIN';
+      pesan.textContent = 'Masukkan PIN untuk mematikan kunci.';
+      lupa.hidden = true;
+      batal.hidden = false;
+    }
+    const kunciPesan = $('kunciGalat');
+    if (kunciPesan) kunciPesan.hidden = true;
+  }
+
+  function gambarTitik() {
+    const wadah = $('kunciTitik');
+    if (!wadah) return;
+    const total = pinMode === 'buka' || pinMode === 'ubahLama' || pinMode === 'matikan'
+      ? ((data.pengaturan.pin && data.pengaturan.pin.panjang) || 4)
+      : 6;
+    wadah.innerHTML = '';
+    for (let i = 0; i < total; i++) {
+      const titik = document.createElement('span');
+      titik.className = 'titik' + (i < pinMasuk.length ? ' terisi' : '');
+      wadah.appendChild(titik);
+    }
+  }
+
+  function pinPesan(teks) {
+    const el = $('kunciGalat');
+    if (!el) return;
+    if (teks) { el.textContent = teks; el.hidden = false; }
+    else { el.hidden = true; }
+  }
+
+  function pinGoyang() {
+    const wadah = $('kunciTitik');
+    if (!wadah) return;
+    wadah.classList.remove('goyang');
+    void wadah.offsetWidth;
+    wadah.classList.add('goyang');
+  }
+
+  function bukaKunci(mode, lanjut) {
+    pinMode = mode || 'buka';
+    pinMasuk = '';
+    pinBaru = '';
+    pinLanjut = lanjut || null;
+    const lupa = $('kunciLupa');
+    if (lupa) { lupa.textContent = 'Lupa PIN'; lupa.dataset.konfirmasi = ''; }
+    $('kunciLayar').hidden = false;
+    pinJudul();
+    gambarTitik();
+  }
+
+  function tutupKunci() {
+    $('kunciLayar').hidden = true;
+    const lanjut = pinLanjut;
+    pinLanjut = null;
+    pinMasuk = '';
+    if (lanjut === 'keluar' || lanjut === 'masuk') bukaCatat(null, lanjut);
+  }
+
+  function cekPinOtomatis() {
+    const panjang = (data.pengaturan.pin && data.pengaturan.pin.panjang) || 4;
+    if (pinMasuk.length !== panjang) return;
+    if (pinMode === 'buka') {
+      if (pinCocok(data.pengaturan, pinMasuk)) { tutupKunci(); }
+      else { pinMasuk = ''; gambarTitik(); pinPesan('PIN salah, coba lagi.'); pinGoyang(); }
+    } else if (pinMode === 'ubahLama') {
+      if (pinCocok(data.pengaturan, pinMasuk)) {
+        pinMasuk = '';
+        pinMode = 'atur';
+        pinJudul();
+        gambarTitik();
+      } else { pinMasuk = ''; gambarTitik(); pinPesan('PIN lama salah.'); pinGoyang(); }
+    } else if (pinMode === 'matikan') {
+      if (hapusPin(data.pengaturan, pinMasuk)) {
+        simpan();
+        perbaruiTombolPin();
+        tutupKunci();
+        tampilToast('PIN dimatikan.');
+      } else { pinMasuk = ''; gambarTitik(); pinPesan('PIN salah.'); pinGoyang(); }
+    }
+  }
+
+  function tekanPinDigit(d) {
+    if (pinMasuk.length >= 6) return;
+    pinMasuk += d;
+    gambarTitik();
+    cekPinOtomatis();
+  }
+
+  function tekanPinLanjut() {
+    if (pinMode !== 'atur' && pinMode !== 'aturUlang') return;
+    if (pinMasuk.length < 4) { pinPesan('PIN minimal 4 angka.'); return; }
+    if (pinMode === 'atur') {
+      pinBaru = pinMasuk;
+      pinMasuk = '';
+      pinMode = 'aturUlang';
+      pinJudul();
+      gambarTitik();
+      return;
+    }
+    if (pinMode === 'aturUlang') {
+      if (pinMasuk === pinBaru) {
+        if (setPin(data.pengaturan, pinMasuk)) {
+          simpan();
+          perbaruiTombolPin();
+          tutupKunci();
+          tampilToast('PIN dibuat.');
+        } else { pinPesan('PIN tidak valid.'); }
+      } else {
+        pinMasuk = '';
+        pinBaru = '';
+        pinMode = 'atur';
+        pinJudul();
+        gambarTitik();
+        pinPesan('PIN tidak sama, buat lagi dari awal.');
+      }
+    }
+  }
+
+  function lupaPin() {
+    if (pinMode !== 'buka') return;
+    const tombol = $('kunciLupa');
+    if (tombol.dataset.konfirmasi !== 'ya') {
+      tombol.dataset.konfirmasi = 'ya';
+      tombol.textContent = 'Ketuk lagi: semua data akan dihapus';
+      return;
+    }
+    data = buatDataAwal();
+    simpan();
+    tutupKunci();
+    bulanAktif = kunciBulanIni();
+    renderBeranda();
+    renderLaporan();
+    tampilToast('Semua data dihapus. PIN ikut terhapus.');
+  }
+
+  function pasangKeypadPin() {
+    const wadah = $('kunciKeypad');
+    if (!wadah || wadah.children.length) return;
+    const tombol = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'hapus', '0', 'lanjut'];
+    for (const nilai of tombol) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tombol-pin';
+      if (nilai === 'hapus') {
+        b.textContent = '⌫';
+        b.setAttribute('aria-label', 'Hapus satu angka');
+        b.addEventListener('click', function () { pinMasuk = pinMasuk.slice(0, -1); gambarTitik(); });
+      } else if (nilai === 'lanjut') {
+        b.textContent = '✓';
+        b.setAttribute('aria-label', 'Lanjut');
+        b.classList.add('tombol-pin-utama');
+        b.addEventListener('click', tekanPinLanjut);
+      } else {
+        b.textContent = nilai;
+        b.addEventListener('click', function () { tekanPinDigit(nilai); });
+      }
+      wadah.appendChild(b);
+    }
+  }
+
+  /* ---------------- Sinkron HP pasangan (layar) ---------------- */
+
+  function resetSinkron() {
+    hentikanQr();
+    hentikanPindai();
+    const areaQr = $('areaQr');
+    const areaPindai = $('areaPindai');
+    if (areaQr) areaQr.hidden = true;
+    if (areaPindai) areaPindai.hidden = true;
+    if ($('qrPesan')) $('qrPesan').hidden = true;
+    if ($('pindaiPesan')) $('pindaiPesan').hidden = true;
+  }
+
+  function tampilkanSinkron() {
+    resetSinkron();
+    tampilkanLayar('sinkron');
+  }
+
+  function hentikanQr() {
+    if (sinkronTimer) { clearInterval(sinkronTimer); sinkronTimer = null; }
+  }
+
+  function mulaiQr() {
+    const paket = buatPaketSinkron(data);
+    sinkronBingkai = potongPaket(paket, 1000);
+    sinkronIndeks = 0;
+    $('areaQr').hidden = false;
+    $('areaPindai').hidden = true;
+    hentikanPindai();
+    if (typeof qrcode === 'undefined') {
+      $('qrTampil').innerHTML = '';
+      $('qrKemajuan').textContent = '';
+      $('qrPesan').textContent = 'Kode QR tidak tersedia di tampilan ini. Pakai tombol "Salin teks" di bawah, lalu tempel di HP pasangan.';
+      $('qrPesan').hidden = false;
+      return;
+    }
+    $('qrPesan').hidden = true;
+    hentikanQr();
+    const gambar = function () {
+      const svg = buatQr(sinkronBingkai[sinkronIndeks]);
+      if (svg) $('qrTampil').innerHTML = svg;
+      $('qrKemajuan').textContent = 'Bagian ' + (sinkronIndeks + 1) + ' dari ' + sinkronBingkai.length + ' — arahkan HP pasangan ke kode ini';
+      sinkronIndeks = (sinkronIndeks + 1) % sinkronBingkai.length;
+    };
+    gambar();
+    sinkronTimer = setInterval(gambar, 400);
+  }
+
+  function salinTeksSinkron() {
+    const paket = buatPaketSinkron(data);
+    const area = $('tempelKode');
+    const taruhDiKotak = function () {
+      if (area) area.value = paket;
+      tampilToast('Teks ada di kotak bawah, salin manual.');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(paket).then(
+        function () { tampilToast('Teks disalin.'); },
+        function () { taruhDiKotak(); }
+      );
+    } else {
+      try {
+        if (area) { area.value = paket; area.select(); }
+        document.execCommand('copy');
+        tampilToast('Teks disalin.');
+      } catch (e) {
+        taruhDiKotak();
+      }
+    }
+  }
+
+  function hentikanPindai() {
+    if (sinkronRaf) {
+      if (typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(sinkronRaf);
+      sinkronRaf = null;
+    }
+    if (sinkronKamera) {
+      sinkronKamera.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* abaikan */ } });
+      sinkronKamera = null;
+    }
+    const video = $('videoPindai');
+    if (video) video.srcObject = null;
+  }
+
+  function terimaBingkai(teks) {
+    if (typeof teks !== 'string' || teks.indexOf('KK2|') !== 0) return;
+    const bagian = teks.split('|');
+    if (bagian.length < 4) return;
+    const total = parseInt(bagian[1], 10);
+    const indeks = parseInt(bagian[2], 10);
+    if (!(total > 0) || isNaN(indeks) || indeks < 0 || indeks >= total) return;
+    if (sinkronTotal !== total) { sinkronTotal = total; sinkronTerkumpul = {}; }
+    if (sinkronTerkumpul[indeks] !== undefined) return;
+    sinkronTerkumpul[indeks] = bagian.slice(3).join('|');
+    const dapat = Object.keys(sinkronTerkumpul).length;
+    $('pindaiKemajuan').textContent = 'Bagian ' + dapat + ' dari ' + total + ' sudah terbaca';
+    if (dapat === total) {
+      const daftar = [];
+      for (let i = 0; i < total; i++) daftar.push('KK2|' + total + '|' + i + '|' + sinkronTerkumpul[i]);
+      const paket = gabungFrame(daftar);
+      hentikanPindai();
+      prosesPaket(paket);
+    }
+  }
+
+  function pindaiLoop() {
+    if (!sinkronKamera) return;
+    const video = $('videoPindai');
+    if (video && video.readyState === video.HAVE_ENOUGH_DATA) {
+      try {
+        const kanvas = document.createElement('canvas');
+        kanvas.width = video.videoWidth || 480;
+        kanvas.height = video.videoHeight || 360;
+        const ctx = kanvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+        const gambar = ctx.getImageData(0, 0, kanvas.width, kanvas.height);
+        const hasil = jsQR(gambar.data, gambar.width, gambar.height, { inversionAttempts: 'attemptBoth' });
+        if (hasil && hasil.data) terimaBingkai(hasil.data);
+      } catch (e) { /* bingkai gagal dibaca: coba lagi di putaran berikut */ }
+    }
+    if (sinkronKamera && typeof requestAnimationFrame !== 'undefined') {
+      sinkronRaf = requestAnimationFrame(pindaiLoop);
+    }
+  }
+
+  function mulaiPindai() {
+    $('areaPindai').hidden = false;
+    $('areaQr').hidden = true;
+    hentikanQr();
+    sinkronTerkumpul = {};
+    sinkronTotal = 0;
+    $('pindaiKemajuan').textContent = 'Menunggu kode…';
+    $('pindaiPesan').hidden = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof jsQR === 'undefined') {
+      $('pindaiPesan').textContent = 'Kamera tidak tersedia di perangkat ini. Tempel teks dari HP pasangan di kotak bawah, lalu ketuk Gabungkan.';
+      $('pindaiPesan').hidden = false;
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(
+      function (aliran) {
+        sinkronKamera = aliran;
+        const video = $('videoPindai');
+        video.srcObject = aliran;
+        const janji = video.play();
+        if (janji && janji.catch) janji.catch(function () { /* abaikan */ });
+        pindaiLoop();
+      },
+      function () {
+        $('pindaiPesan').textContent = 'Kamera tidak bisa dibuka. Tempel teks dari HP pasangan di kotak bawah, lalu ketuk Gabungkan.';
+        $('pindaiPesan').hidden = false;
+      }
+    );
+  }
+
+  function prosesPaket(paket) {
+    const pesan = $('pindaiPesan');
+    const hasil = uraiPaketSinkron(String(paket || '').trim());
+    if (!hasil.ok) {
+      pesan.textContent = 'Kode tidak bisa dibaca: ' + (hasil.alasan || 'format salah') + '. Coba lagi.';
+      pesan.hidden = false;
+      return;
+    }
+    const gabung = gabungData(data, hasil.data);
+    if (!gabung) {
+      pesan.textContent = 'Data pasangan tidak valid.';
+      pesan.hidden = false;
+      return;
+    }
+    data = gabung.data;
+    simpan();
+    renderBeranda();
+    tampilToast('Sinkron selesai: ' + gabung.baru + ' transaksi baru, ' + gabung.baruTagihan + ' tagihan baru, ' + gabung.diperbarui + ' diperbarui.');
+    tampilkanLayar('beranda');
   }
 
   function unduhFile(nama, isi, tipe) {
@@ -711,7 +1362,8 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
         const obj = JSON.parse(String(pembaca.result || ''));
         if (!validasiData(obj)) { tampilToast('File cadangan tidak valid.'); return; }
         data = obj;
-        if (!data.pengaturan) data.pengaturan = { tema: 'auto' };
+        if (!data.pengaturan) data.pengaturan = { tema: 'auto', pin: { aktif: false, hash: '', panjang: 4 } };
+        if (!data.pengaturan.pin) data.pengaturan.pin = { aktif: false, hash: '', panjang: 4 };
         simpan();
         bulanAktif = kunciBulanIni();
         terapkanTema();
@@ -838,6 +1490,49 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     $('btnEksporCsv').addEventListener('click', eksporCsv);
     $('btnHapusSemua').addEventListener('click', hapusSemua);
 
+    /* Kunci PIN */
+    $('btnPinUbah').addEventListener('click', function () {
+      bukaKunci(pinAktif(data.pengaturan) ? 'ubahLama' : 'atur');
+    });
+    $('btnPinMati').addEventListener('click', function () {
+      bukaKunci('matikan');
+    });
+    $('kunciLupa').addEventListener('click', lupaPin);
+    $('kunciBatal').addEventListener('click', function () {
+      $('kunciLayar').hidden = true;
+      pinMasuk = '';
+      pinBaru = '';
+      pinLanjut = null;
+    });
+    pasangKeypadPin();
+
+    /* Sinkron HP pasangan */
+    $('btnSinkron').addEventListener('click', tampilkanSinkron);
+    $('btnTampilQr').addEventListener('click', mulaiQr);
+    $('btnSalinTeks').addEventListener('click', salinTeksSinkron);
+    $('btnBerhentiQr').addEventListener('click', function () {
+      hentikanQr();
+      $('areaQr').hidden = true;
+    });
+    $('btnPindai').addEventListener('click', mulaiPindai);
+    $('btnGabung').addEventListener('click', function () {
+      const teks = $('tempelKode').value;
+      if (!teks.trim()) { tampilToast('Tempel dulu teks dari HP pasangan.'); return; }
+      hentikanPindai();
+      prosesPaket(teks);
+    });
+    $('btnBerhentiPindai').addEventListener('click', function () {
+      hentikanPindai();
+      $('areaPindai').hidden = true;
+    });
+    $('btnKembaliSinkron').addEventListener('click', function () {
+      resetSinkron();
+      tampilkanLayar('laporan');
+    });
+
+    /* Toast bisa ditutup dengan ketukan */
+    $('toast').addEventListener('click', sembunyikanToast);
+
     if (window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', terapkanTema);
     }
@@ -848,6 +1543,19 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   terapkanTema();
   pasangEvent();
   renderBeranda();
+
+  /* Jalan pintas dari layar utama (?catat=keluar / ?catat=masuk).
+     Kalau PIN aktif, dibuka setelah kunci terbuka. */
+  let paramCatat = null;
+  try {
+    const param = new URLSearchParams(window.location.search).get('catat');
+    if (param === 'keluar' || param === 'masuk') paramCatat = param;
+  } catch (e) { paramCatat = null; }
+  if (pinAktif(data.pengaturan)) {
+    bukaKunci('buka', paramCatat);
+  } else if (paramCatat) {
+    bukaCatat(null, paramCatat);
+  }
 }
 
 /* Ekspor untuk tes Node (tidak jalan di browser). */
@@ -882,5 +1590,18 @@ if (typeof module !== 'undefined' && module.exports) {
     urutTransaksi: urutTransaksi,
     validasiData: validasiData,
     escapeHtml: escapeHtml,
+    hashTeks: hashTeks,
+    pinAktif: pinAktif,
+    pinCocok: pinCocok,
+    setPin: setPin,
+    hapusPin: hapusPin,
+    padatkanData: padatkanData,
+    longgarkanData: longgarkanData,
+    buatPaketSinkron: buatPaketSinkron,
+    uraiPaketSinkron: uraiPaketSinkron,
+    potongPaket: potongPaket,
+    gabungFrame: gabungFrame,
+    gabungData: gabungData,
+    buatQr: buatQr,
   };
 }
