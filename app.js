@@ -8,12 +8,15 @@
    v2.1.0: syarat install lengkap (id/scope/orientasi + tangkapan layar di
    manifest); toast panjang tidak lagi terpotong; tombol utama tetap kontras di
    mode gelap; kartu tagihan dan riwayat bulanan rapi; "Uang Keluar Rp0" tidak
-   lagi bertanda +; warna bilah atas mengikuti tema. */
+   lagi bertanda +; warna bilah atas mengikuti tema.
+   v2.1.1: perbaiki C3 — atribut hidden kini selalu menyembunyikan elemen
+   ([hidden] { display: none !important; }), tombol "Kembali ke bulan ini"
+   tidak lagi tampil saat sudah di bulan ini. */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.1.0';
+const VERSI = '2.1.1';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
