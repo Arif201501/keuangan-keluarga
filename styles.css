@@ -5,6 +5,7 @@
 :root {
   --aksen: #0e7a5f;
   --aksen-teks: #0a5c48;
+  --aksen-isi: #0e7a5f; /* isi tombol penuh: putih di atasnya kontras 5,3:1, terang & gelap */
   --aksen-lembut: #e4f2ed;
   --merah: #b42318;
   --merah-lembut: #fdecea;
@@ -88,7 +89,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .label-kecil { font-size: 13px; color: var(--tinta-redup); margin: 0 0 6px; }
 .kosong { color: var(--tinta-redup); font-size: 14px; margin: 8px 0; }
 .pesan-kecil { font-size: 13px; color: var(--merah); margin: 6px 0 0; min-height: 0; }
-.tautan-kecil { background: none; border: none; padding: 4px 8px; font-size: 13px; color: var(--aksen-teks); text-decoration: underline; }
+.tautan-kecil { background: none; border: none; padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center; font-size: 13px; color: var(--aksen-teks); text-decoration: underline; }
 
 /* ---------- Tombol umum ---------- */
 .tombol-ikon {
@@ -98,7 +99,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .tombol-utama {
   min-height: 56px; width: 100%;
-  background: var(--aksen); color: #ffffff; border: none; border-radius: 14px;
+  background: var(--aksen-isi); color: #ffffff; border: none; border-radius: 14px;
   font-size: 18px; font-weight: 700;
 }
 .tombol-utama:disabled { opacity: 0.45; }
@@ -283,14 +284,15 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
   background: var(--permukaan); border: 1px solid var(--garis); border-radius: 14px;
   padding: 12px 14px; margin-bottom: 8px; width: 100%; text-align: left; min-height: 56px;
 }
-.baris-bulan .nama { font-size: 15px; font-weight: 600; }
+.baris-bulan .nama { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .baris-bulan .angka { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .baris-bulan .angka small { display: block; font-weight: 400; color: var(--tinta-redup); font-size: 12px; }
 
-.baris-tagihan { display: flex; align-items: center; gap: 12px; }
-.baris-tagihan .teks { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.baris-tagihan .nama { display: block; font-size: 15px; font-weight: 600; margin: 0; }
+.baris-tagihan { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.baris-tagihan .teks { flex: 1 1 170px; min-width: 0; display: flex; flex-direction: column; }
+.baris-tagihan .nama { display: block; font-size: 15px; font-weight: 600; margin: 0; overflow-wrap: break-word; }
 .baris-tagihan .sub { display: block; font-size: 13px; color: var(--tinta-redup); margin: 1px 0 0; }
+.baris-tagihan-aksi { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .baris-tagihan .jumlah { font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 .tombol-bayar {
   min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
@@ -309,7 +311,7 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
   background: var(--permukaan); border: 1px solid var(--garis); border-radius: 14px;
   padding: 12px 14px; min-height: 56px;
 }
-.pengaturan-baris label, .pengaturan-baris span { font-size: 15px; font-weight: 600; }
+.pengaturan-baris label, .pengaturan-baris span { font-size: 15px; font-weight: 600; flex-shrink: 0; white-space: nowrap; }
 .pengaturan-baris select { width: auto; min-height: 44px; margin-bottom: 0; }
 .pengaturan-tombol { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .tentang { font-size: 13px; color: var(--tinta-redup); margin: 14px 0 0; }
@@ -335,7 +337,7 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
 .nav-tambah {
   width: 60px; height: 60px; min-width: 60px; min-height: 60px;
   border-radius: 50%; border: none;
-  background: var(--aksen); color: #ffffff; font-size: 32px; line-height: 1;
+  background: var(--aksen-isi); color: #ffffff; font-size: 32px; line-height: 1;
   box-shadow: 0 4px 14px rgba(14, 122, 95, 0.4);
   margin: 0 8px; flex-shrink: 0;
 }
@@ -345,7 +347,9 @@ input[type="date"] { font-variant-numeric: tabular-nums; }
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
   background: var(--tinta); color: var(--latar);
   padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 600;
-  box-shadow: var(--bayangan); z-index: 40; white-space: nowrap;
+  line-height: 1.4; text-align: center;
+  max-width: calc(100vw - 32px);
+  box-shadow: var(--bayangan); z-index: 40;
   animation: muncul 200ms ease-out;
   cursor: pointer;
 }
