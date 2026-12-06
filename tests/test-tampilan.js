@@ -1,4 +1,4 @@
-/* Tes tampilan Keuangan Keluarga v2.1.0 — jalan di Node, tanpa browser.
+/* Tes tampilan Keuangan Keluarga v2.1.1 — jalan di Node, tanpa browser.
    Memeriksa aturan polish yang ditemukan audit visual: toast, kontras gelap,
    kartu tagihan, riwayat bulanan, target sentuh, warna bilah atas.
    Syarat lolos: SEMUA assert benar. */
@@ -63,9 +63,15 @@ benar('terapkanTema ubah meta theme-color', js.indexOf("getElementById('metaTema
 /* --- Teks kosong membantu --- */
 benar('teks kosong beri petunjuk ketuk +', html.indexOf('Ketuk + untuk mencatat') !== -1);
 
-/* --- Versi konsisten 2.1.0 --- */
-benar('app.js versi 2.1.0', js.indexOf("const VERSI = '2.1.0'") !== -1);
-benar('footer versi 2.1.0', html.indexOf('v2.1.0') !== -1);
+/* --- C3 (v2.1.1): atribut hidden selalu menyembunyikan elemen --- */
+benar('aturan [hidden] ada di CSS', css.indexOf('[hidden]') !== -1);
+benar('[hidden] pakai display none !important', blokCss('[hidden]').indexOf('display: none !important') !== -1);
+benar('btnBulanIni punya atribut hidden di HTML', html.indexOf('id="btnBulanIni"') !== -1 && html.indexOf('id="btnBulanIni" class="tautan-kecil" type="button" hidden') !== -1);
+benar('app.js sembunyikan btnBulanIni saat di bulan ini', js.indexOf("$('btnBulanIni').hidden = bulanAktif === kunciBulanIni()") !== -1);
+
+/* --- Versi konsisten 2.1.1 --- */
+benar('app.js versi 2.1.1', js.indexOf("const VERSI = '2.1.1'") !== -1);
+benar('footer versi 2.1.1', html.indexOf('v2.1.1') !== -1);
 
 /* --- Bahasa: murni uang rumah tangga --- */
 const terlarang = ['kembang tahu', 'Kembang Tahu', 'jualan', 'JualanKu', 'modal', 'batch', 'bisnis'];

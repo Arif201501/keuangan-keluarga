@@ -41,6 +41,10 @@ html[data-tema="gelap"] {
 
 * { box-sizing: border-box; }
 
+/* C3 (v2.1.1): atribut hidden harus selalu menyembunyikan elemen, walau
+   kelasnya punya display sendiri (mis. tautan kecil inline-flex). */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {

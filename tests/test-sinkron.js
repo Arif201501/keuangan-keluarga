@@ -168,7 +168,7 @@ benar('manifest punya ikon 512 maskable', adaIkon('512x512', 'maskable'));
 });
 benar('manifest display standalone', manifest.display === 'standalone');
 const sw = fs.readFileSync(path.join(__dirname, '..', 'app', 'sw.js'), 'utf8');
-benar('sw.js cache sebut versi', sw.indexOf('kk-v2.1.0') !== -1);
+benar('sw.js cache sebut versi', sw.indexOf('kk-v2.1.1') !== -1);
 benar('sw.js cache index + app.js', sw.indexOf('./index.html') !== -1 && sw.indexOf('./app.js') !== -1);
 benar('app.js daftar sw.js', fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8').indexOf("register('./sw.js')") !== -1);
 
