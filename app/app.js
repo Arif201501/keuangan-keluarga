@@ -11,12 +11,16 @@
    lagi bertanda +; warna bilah atas mengikuti tema.
    v2.1.1: perbaiki C3 — atribut hidden kini selalu menyembunyikan elemen
    ([hidden] { display: none !important; }), tombol "Kembali ke bulan ini"
-   tidak lagi tampil saat sudah di bulan ini. */
+   tidak lagi tampil saat sudah di bulan ini.
+   v2.1.2: install diperbaiki — SW install non-atomik (satu aset gagal tidak
+   menggagalkan SW, pelajaran JualanKu v2), pendaftaran SW pindah ke
+   index.html (lepas dari init aplikasi), tombol "Pasang di Layar Utama"
+   di beranda (pakai beforeinstallprompt Chrome). */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.1.1';
+const VERSI = '2.1.2';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
@@ -547,6 +551,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   let layarAktif = 'beranda';
   let draf = null;
   let timerToast = null;
+  let acaraPasang = null; /* event beforeinstallprompt Chrome, kalau ada */
 
   /* --- Kunci PIN --- */
   let pinMode = 'buka'; /* buka | atur | aturUlang | ubahLama | matikan */
@@ -1429,11 +1434,30 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     renderCatat();
   }
 
+  /* Tombol "Pasang di Layar Utama": pakai tawaran install Chrome kalau ada.
+     Kalau Chrome belum menawarkan, arahkan ke cara manual lewat menu. */
+  function mintaPasang() {
+    if (acaraPasang) {
+      const acara = acaraPasang;
+      acaraPasang = null;
+      acara.prompt();
+      if (acara.userChoice) {
+        acara.userChoice.then(function () {
+          const tombol = $('btnPasang');
+          if (tombol) tombol.hidden = true;
+        }).catch(function () { /* abaikan */ });
+      }
+      return;
+    }
+    tampilToast('Buka menu titik tiga Chrome, pilih "Tambah ke layar utama".');
+  }
+
   function pasangEvent() {
     $('navBeranda').addEventListener('click', function () { tampilkanLayar('beranda'); });
     $('navLaporan').addEventListener('click', function () { tampilkanLayar('laporan'); });
     $('navCatat').addEventListener('click', function () { bukaCatat(null); });
     $('btnTema').addEventListener('click', gantiTema);
+    $('btnPasang').addEventListener('click', mintaPasang);
     $('blnSebelumnya').addEventListener('click', function () { bulanAktif = geserBulan(bulanAktif, -1); renderBeranda(); });
     $('blnBerikutnya').addEventListener('click', function () { bulanAktif = geserBulan(bulanAktif, 1); renderBeranda(); });
     $('btnBulanIni').addEventListener('click', function () { bulanAktif = kunciBulanIni(); renderBeranda(); });
@@ -1574,12 +1598,22 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     bukaCatat(null, paramCatat);
   }
 
-  /* Service worker: simpan file aplikasi untuk offline + syarat install di HP.
-     Gagal daftar (mis. dibuka dari file lokal) tidak mengganggu aplikasi. */
-  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-    try {
-      navigator.serviceWorker.register('./sw.js').catch(function () { /* abaikan */ });
-    } catch (e) { /* abaikan */ }
+  /* Tawaran install Chrome: simpan event-nya, tampilkan tombol pasang.
+     Kalau aplikasi sudah terpasang (standalone), tombol tidak perlu tampil. */
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    acaraPasang = e;
+    const tombol = $('btnPasang');
+    if (tombol) tombol.hidden = false;
+  });
+  window.addEventListener('appinstalled', function () {
+    acaraPasang = null;
+    const tombol = $('btnPasang');
+    if (tombol) tombol.hidden = true;
+  });
+  if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+    const tombol = $('btnPasang');
+    if (tombol) tombol.hidden = true;
   }
 }
 

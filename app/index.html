@@ -31,6 +31,8 @@
       <button id="blnBerikutnya" class="tombol-ikon" type="button" aria-label="Bulan berikutnya">›</button>
     </div>
 
+    <button id="btnPasang" class="tombol-utama" type="button" hidden style="margin-bottom:12px">Pasang di Layar Utama</button>
+
     <div class="kartu-sisa">
       <p class="label-kecil">Sisa Uang</p>
       <p id="sisaUang" class="angka-raksasa">Rp0</p>
@@ -243,5 +245,12 @@
 <script src="./qrcode.js"></script>
 <script src="./jsqr.js"></script>
 <script src="./app.js"></script>
+<script>
+  /* Daftarkan service worker sedini mungkin, lepas dari logika aplikasi,
+     supaya Chrome bisa menawarkan install walau init aplikasi gagal. */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(function () { /* abaikan */ });
+  }
+</script>
 </body>
 </html>
