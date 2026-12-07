@@ -4,7 +4,7 @@
    Tidak menyentuh data (data tetap di localStorage), tidak mengirim apa pun. */
 'use strict';
 
-var CACHE = 'kk-v2.1.1';
+var CACHE = 'kk-v2.1.2';
 var ASET = [
   './',
   './index.html',
@@ -23,9 +23,15 @@ var ASET = [
 ];
 
 self.addEventListener('install', function (e) {
+  /* NON-atomik (pelajaran dari JualanKu v2): tiap aset disimpan sendiri-sendiri
+     lewat allSettled — satu aset gagal (mis. sinyal HP lemot) TIDAK boleh
+     menggagalkan seluruh install SW, kalau tidak Chrome tidak menawarkan install. */
   e.waitUntil(
-    caches.open(CACHE).then(function (c) { return c.addAll(ASET); })
-      .then(function () { return self.skipWaiting(); })
+    caches.open(CACHE).then(function (c) {
+      return Promise.all(ASET.map(function (url) {
+        return c.add(url).catch(function () { /* satu aset gagal: lewati saja */ });
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
