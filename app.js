@@ -15,12 +15,16 @@
    v2.1.2: install diperbaiki — SW install non-atomik (satu aset gagal tidak
    menggagalkan SW, pelajaran JualanKu v2), pendaftaran SW pindah ke
    index.html (lepas dari init aplikasi), tombol "Pasang di Layar Utama"
-   di beranda (pakai beforeinstallprompt Chrome). */
+   di beranda (pakai beforeinstallprompt Chrome).
+   v2.1.3: tombol "Pasang di Layar Utama" selalu tampil — sebelumnya cuma muncul
+   kalau Chrome sempat menembakkan beforeinstallprompt, jadi di HP bos tombolnya
+   tidak ada sama sekali. Kalau Chrome belum menawarkan, ketuk tombol tetap
+   mengarahkan ke cara manual lewat menu (toast mintaPasang). */
 
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.1.2';
+const VERSI = '2.1.3';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
