@@ -1,4 +1,4 @@
-/* Keuangan Keluarga v2.0.2
+/* Keuangan Keluarga v2.1.4
    Data hanya di HP ini (localStorage). Tanpa akun, tanpa iklan, tanpa sambung bank.
    Kata yang dipakai: Uang Masuk, Uang Keluar, Sisa Uang, Belanja, Tagihan, Tabungan.
    v2: kunci PIN (lokal), sinkron HP pasangan lewat kode QR (langsung antar HP,
@@ -16,6 +16,10 @@
    menggagalkan SW, pelajaran JualanKu v2), pendaftaran SW pindah ke
    index.html (lepas dari init aplikasi), tombol "Pasang di Layar Utama"
    di beranda (pakai beforeinstallprompt Chrome).
+   v2.1.4: perbaiki temuan QC v2.1.3 (M1) — baris "tentang" di layar Laporan
+   kini dirender dari konstanta VERSI saat init, bukan ditulis manual di HTML
+   (HTML pernah tulis v2.1.1 padahal VERSI 2.1.3). Plus: acara.prompt() kini
+   punya .catch supaya tidak ada unhandled rejection.
    v2.1.3: tombol "Pasang di Layar Utama" selalu tampil — sebelumnya cuma muncul
    kalau Chrome sempat menembakkan beforeinstallprompt, jadi di HP bos tombolnya
    tidak ada sama sekali. Kalau Chrome belum menawarkan, ketuk tombol tetap
@@ -24,7 +28,7 @@
 'use strict';
 
 const KUNCI = 'kk-data-v1';
-const VERSI = '2.1.3';
+const VERSI = '2.1.4';
 
 const DOMPET_AWAL = [
   { id: 'belanja', nama: 'Belanja Keluarga', ikon: '🧺', jenis: 'keluar', batas: 3000000 },
@@ -1438,13 +1442,22 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     renderCatat();
   }
 
+  /* Baris "tentang" di layar Laporan: versi selalu dari konstanta VERSI,
+     jangan ditulis manual di HTML (pernah kedaluwarsa: HTML tulis v2.1.1
+     padahal VERSI sudah 2.1.3 — temuan QC v2.1.3). */
+  function tampilkanVersi() {
+    const el = $('teksTentang');
+    if (el) el.textContent = 'Keuangan Keluarga v' + VERSI + ' — data hanya tersimpan di HP ini. Tanpa akun, tanpa iklan, tanpa sambung bank.';
+  }
+
   /* Tombol "Pasang di Layar Utama": pakai tawaran install Chrome kalau ada.
      Kalau Chrome belum menawarkan, arahkan ke cara manual lewat menu. */
   function mintaPasang() {
     if (acaraPasang) {
       const acara = acaraPasang;
       acaraPasang = null;
-      acara.prompt();
+      var janjiPasang = acara.prompt();
+      if (janjiPasang && janjiPasang.catch) janjiPasang.catch(function () { /* abaikan */ });
       if (acara.userChoice) {
         acara.userChoice.then(function () {
           const tombol = $('btnPasang');
@@ -1588,6 +1601,7 @@ if (typeof document !== 'undefined' && typeof window !== 'undefined') {
   terapkanTema();
   pasangEvent();
   renderBeranda();
+  tampilkanVersi();
 
   /* Jalan pintas dari layar utama (?catat=keluar / ?catat=masuk).
      Kalau PIN aktif, dibuka setelah kunci terbuka. */
