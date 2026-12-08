@@ -4,7 +4,7 @@
    Tidak menyentuh data (data tetap di localStorage), tidak mengirim apa pun. */
 'use strict';
 
-var CACHE = 'kk-v2.1.3';
+var CACHE = 'kk-v2.1.4';
 var ASET = [
   './',
   './index.html',
